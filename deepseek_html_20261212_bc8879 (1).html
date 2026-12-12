@@ -1,0 +1,777 @@
+<!doctype html>
+<html lang="zh-Hant-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>星際駕駛艙</title>
+<meta name="theme-color" content="#05060f">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Noto+Sans+TC:wght@500;700;800&display=swap" rel="stylesheet">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/"
+} }
+</script>
+<style>
+  :root {
+    --ink: #e8f2ff; --soft: #9ab8d8; --cyan: #6fd6ff;
+    --sans: 'Pretendard Variable', Pretendard, 'Noto Sans TC', system-ui, sans-serif;
+    --cute: 'Gaegu', 'Noto Sans TC', cursive;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #05060f; color: var(--ink); font: 15px/1.6 var(--sans); }
+  body { position: fixed; inset: 0; }
+  button { cursor: pointer; border: 0; font: inherit; color: inherit; }
+  #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .ui { position: fixed; inset: 0; pointer-events: none; }
+
+  .brand {
+    position: absolute; left: 14px; top: calc(14px + env(safe-area-inset-top));
+    display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px 6px 9px; border-radius: 5px;
+    font: 700 20px/1 var(--cute), cursive; background: rgba(8, 20, 40, .8);
+    color: #cfe6ff; box-shadow: 0 6px 14px rgba(0, 0, 0, .4);
+    outline: 1.5px dashed rgba(111, 214, 255, .4); outline-offset: -4px;
+    backdrop-filter: blur(6px);
+  }
+  .brand svg { width: 20px; height: 20px; fill: #6fd6ff; }
+
+  .hud {
+    position: absolute; right: 14px; top: calc(14px + env(safe-area-inset-top));
+    display: flex; flex-direction: column; gap: 8px; align-items: flex-end;
+  }
+  .hud .pill {
+    display: inline-flex; align-items: center; gap: 8px; border-radius: 999px;
+    background: rgba(8, 20, 40, .8); box-shadow: 0 6px 14px rgba(0,0,0,.4); font-weight: 700; font-size: 13px;
+    padding: 8px 14px; color: #cfe6ff; backdrop-filter: blur(6px);
+  }
+  .hud .pill b { color: #6fd6ff; font: 700 16px/1 var(--cute), cursive; }
+
+  .move-hint {
+    position: absolute; left: 14px; bottom: calc(24px + env(safe-area-inset-bottom));
+    padding: 8px 12px; font-size: 12px; font-weight: 700; color: var(--soft);
+    background: rgba(8, 20, 40, .75); border-radius: 999px; backdrop-filter: blur(6px);
+  }
+  .move-hint kbd {
+    display: inline-block; min-width: 1.4em; padding: 1px 5px; margin: 0 1px;
+    border-radius: 6px; background: #1a3050; color: #cfe6ff; font: 700 11px var(--sans);
+    box-shadow: inset 0 -1px 0 rgba(111, 214, 255, .3);
+  }
+  .crosshair {
+    position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; border-radius: 50%;
+    transform: translate(-50%, -50%); background: rgba(111, 214, 255, .6);
+    box-shadow: 0 0 10px rgba(111, 214, 255, .9); pointer-events: none;
+  }
+  .toast {
+    position: absolute; left: 50%; top: calc(64px + env(safe-area-inset-top));
+    transform: translate(-50%, -8px); display: flex; align-items: center; gap: 10px;
+    padding: 10px 16px; border-radius: 16px; background: rgba(8, 20, 40, .9);
+    opacity: 0; transition: opacity .35s, transform .35s; white-space: nowrap;
+    color: #cfe6ff; font-size: 13px; font-weight: 600; backdrop-filter: blur(6px);
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  #fade { position: fixed; inset: 0; background: #05060f; opacity: 1; pointer-events: none; transition: opacity 1s; }
+  #fade.off { opacity: 0; }
+
+  .loading {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px;
+    background: #05060f; color: var(--soft); font-weight: 700; transition: opacity .7s; z-index: 50;
+  }
+  .loading i { width: 8px; height: 8px; border-radius: 50%; background: #6fd6ff; animation: bob 1s ease-in-out infinite; }
+  .loading i:nth-of-type(2) { animation-delay: .15s; }
+  .loading i:nth-of-type(3) { animation-delay: .3s; }
+  @keyframes bob { 50% { transform: translateY(-6px); } }
+  .loading.hide { opacity: 0; pointer-events: none; }
+</style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div class="ui">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 3a7 7 0 1 1 0 14 7 7 0 0 1 0-14zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"/></svg>
+      星際駕駛艙
+    </div>
+    <div class="hud">
+      <div class="pill">座標 <b id="coord">0, 0</b></div>
+      <div class="pill">視角 <b id="yaw">0°</b></div>
+    </div>
+    <div class="crosshair"></div>
+    <div class="move-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 移動 · 拖曳／滑動轉視角</div>
+    <div class="toast" id="toast"></div>
+  </div>
+  <div id="fade"></div>
+  <div class="loading" id="loading">啟動駕駛艙 <i></i><i></i><i></i></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+
+/* ============ 基本設定 ============ */
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.25;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x03040a);
+scene.fog = new THREE.FogExp2(0x03040a, 0.00004);
+
+const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 30000);
+
+/* ============ 後處理 ============ */
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 1.0, 0.55, 0.82);
+composer.addPass(bloom);
+
+/* ============ 燈光 ============ */
+scene.add(new THREE.AmbientLight(0x88bbff, 0.55));
+const hemi = new THREE.HemisphereLight(0xaaddff, 0x1a2a4a, 0.6);
+scene.add(hemi);
+const keyLight = new THREE.DirectionalLight(0xddeeff, 1.1);
+keyLight.position.set(0, 8, 4);
+scene.add(keyLight);
+const fillLight = new THREE.DirectionalLight(0x88bbff, 0.6);
+fillLight.position.set(-6, 4, -2);
+scene.add(fillLight);
+const cockpitGlow = new THREE.PointLight(0x6fd6ff, 1.5, 25, 2);
+cockpitGlow.position.set(0, 4.5, -4);
+scene.add(cockpitGlow);
+
+/* ============ 材質 ============ */
+const metalMat = new THREE.MeshStandardMaterial({ color: 0x2a3a5a, roughness: 0.35, metalness: 0.8 });
+const lightMetalMat = new THREE.MeshStandardMaterial({ color: 0x4a6a9a, roughness: 0.3, metalness: 0.85 });
+const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x141e33, roughness: 0.4, metalness: 0.7 });
+const seatMat = new THREE.MeshStandardMaterial({ color: 0x1a2a48, roughness: 0.85, metalness: 0.15 });
+
+/* ============ 駕駛艙（全部立體幾何） ============ */
+const cockpit = new THREE.Group();
+scene.add(cockpit);
+
+// 地板（立體 Box）
+const floor = new THREE.Mesh(new THREE.BoxGeometry(16, 0.4, 22), metalMat);
+floor.position.set(0, -0.2, -3);
+cockpit.add(floor);
+// 地板發光線條（薄 Box 貼喺地板面）
+for (let i = -1; i <= 1; i++) {
+  const line = new THREE.Mesh(
+    new THREE.BoxGeometry(0.08, 0.02, 20),
+    new THREE.MeshBasicMaterial({ color: 0x6fd6ff, transparent: true, opacity: 0.5 })
+  );
+  line.position.set(i * 2.5, 0.01, -3);
+  cockpit.add(line);
+}
+// 地板中央發光踏板
+const pad = new THREE.Mesh(
+  new THREE.BoxGeometry(2, 0.02, 3),
+  new THREE.MeshBasicMaterial({ color: 0x6fd6ff, transparent: true, opacity: 0.15 })
+);
+pad.position.set(0, 0.02, -3);
+cockpit.add(pad);
+
+// 天花（立體 Box）
+const ceil = new THREE.Mesh(new THREE.BoxGeometry(16, 0.4, 22), darkMetalMat);
+ceil.position.set(0, 6.7, -3);
+cockpit.add(ceil);
+// 天花燈帶（薄 Box）
+for (let i = -1; i <= 1; i++) {
+  const strip = new THREE.Mesh(
+    new THREE.BoxGeometry(0.15, 0.06, 16),
+    new THREE.MeshBasicMaterial({ color: 0x6fd6ff })
+  );
+  strip.position.set(i * 3, 6.45, -3);
+  cockpit.add(strip);
+}
+// 天花中央燈
+const ceilLight = new THREE.Mesh(
+  new THREE.BoxGeometry(2, 0.12, 4),
+  new THREE.MeshBasicMaterial({ color: 0xaaddff })
+);
+ceilLight.position.set(0, 6.4, -3);
+cockpit.add(ceilLight);
+
+// 左右牆（立體 Box）
+const wallL = new THREE.Mesh(new THREE.BoxGeometry(0.4, 6.7, 22), metalMat);
+wallL.position.set(-8, 3.35, -3);
+cockpit.add(wallL);
+const wallR = wallL.clone();
+wallR.position.set(8, 3.35, -3);
+cockpit.add(wallR);
+
+// 後牆（立體 Box）
+const backWall = new THREE.Mesh(new THREE.BoxGeometry(16, 6.7, 0.4), metalMat);
+backWall.position.set(0, 3.35, 7);
+cockpit.add(backWall);
+// 後牆門
+const door = new THREE.Mesh(
+  new THREE.BoxGeometry(2, 3.5, 0.15),
+  new THREE.MeshStandardMaterial({ color: 0x2a3a5a, roughness: 0.3, metalness: 0.8, emissive: 0x112244 })
+);
+door.position.set(0, 1.75, 6.75);
+cockpit.add(door);
+
+/* ============ 前窗（窗前淨空，無遮擋） ============ */
+// 窗框材質
+const frameMat = new THREE.MeshStandardMaterial({ color: 0x3a4a6a, roughness: 0.3, metalness: 0.85 });
+// 前窗範圍：大窗，位於 z = -14
+const winH = 5.2, winW = 14, winY = 3.4, winZ = -14;
+
+// 窗框：上下橫樑（立體 Box）
+const topBar = new THREE.Mesh(new THREE.BoxGeometry(winW + 2, 0.5, 0.6), frameMat);
+topBar.position.set(0, winY + winH / 2, winZ);
+cockpit.add(topBar);
+const botBar = topBar.clone(); botBar.position.y = winY - winH / 2; cockpit.add(botBar);
+// 左右直樑
+const leftBar = new THREE.Mesh(new THREE.BoxGeometry(0.5, winH + 0.5, 0.6), frameMat);
+leftBar.position.set(-winW / 2, winY, winZ);
+cockpit.add(leftBar);
+const rightBar = leftBar.clone(); rightBar.position.x = winW / 2; cockpit.add(rightBar);
+// 中間直框（兩條，幼身）
+for (const x of [-winW / 6, winW / 6]) {
+  const midBar = new THREE.Mesh(new THREE.BoxGeometry(0.2, winH, 0.4), frameMat);
+  midBar.position.set(x, winY, winZ);
+  cockpit.add(midBar);
+}
+// 窗玻璃（半透明）
+const glassMat = new THREE.MeshPhysicalMaterial({
+  color: 0xaaddff, transparent: true, opacity: 0.06,
+  roughness: 0.02, metalness: 0, transmission: 0.95, thickness: 0.3,
+});
+const glass = new THREE.Mesh(new THREE.BoxGeometry(winW, winH, 0.1), glassMat);
+glass.position.set(0, winY, winZ - 0.1);
+cockpit.add(glass);
+
+// 窗框發光邊條（薄 Box）
+for (const y of [winY + winH / 2, winY - winH / 2]) {
+  const edge = new THREE.Mesh(
+    new THREE.BoxGeometry(winW, 0.08, 0.12),
+    new THREE.MeshBasicMaterial({ color: 0x6fd6ff })
+  );
+  edge.position.set(0, y + (y > winY ? -0.35 : 0.35), winZ + 0.25);
+  cockpit.add(edge);
+}
+
+/* ============ 控制台（移去窗下方，唔擋視線） ============ */
+// 控制台基座：貼近窗底，但喺窗框下方，唔會擋住望出去
+const consoleBase = new THREE.Mesh(new THREE.BoxGeometry(10, 1.0, 1.6), metalMat);
+consoleBase.position.set(0, 0.5, -12.5);
+cockpit.add(consoleBase);
+const consoleTop = new THREE.Mesh(new THREE.BoxGeometry(10, 0.2, 1.8), lightMetalMat);
+consoleTop.position.set(0, 1.1, -12.5);
+cockpit.add(consoleTop);
+
+// 控制台螢幕（嵌喺斜面，唔高過窗底）
+const screenColors = [0x6fd6ff, 0x6fffa0, 0xffd06f, 0xff6f8f, 0x9f6fff];
+for (let i = 0; i < 9; i++) {
+  const w = 0.7, h = 0.4;
+  const screen = new THREE.Mesh(
+    new THREE.BoxGeometry(w, h, 0.05),
+    new THREE.MeshBasicMaterial({ color: screenColors[i % 5], transparent: true, opacity: 0.85 })
+  );
+  screen.position.set(-4 + (i % 5) * 2, 1.25, -12.0 + Math.floor(i / 5) * 0.5);
+  screen.rotation.x = -0.5;
+  cockpit.add(screen);
+}
+
+// 控制台按鈕
+const btnGeo = new THREE.SphereGeometry(0.07, 8, 8);
+const btnColors = [0x6fd6ff, 0xff6f8f, 0x6fffa0, 0xffd06f];
+for (let i = 0; i < 30; i++) {
+  const btn = new THREE.Mesh(btnGeo, new THREE.MeshBasicMaterial({ color: btnColors[i % 4] }));
+  btn.position.set(-4.5 + (i % 10) * 1.0, 1.15, -12.9 + Math.floor(i / 10) * 0.3);
+  cockpit.add(btn);
+}
+
+// 中央操控桿（移低、移後，唔擋窗）
+const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.9, 8), lightMetalMat);
+stick.position.set(0, 1.55, -10.8);
+stick.rotation.x = 0.25;
+cockpit.add(stick);
+const stickTop = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 12), new THREE.MeshBasicMaterial({ color: 0xff6f8f }));
+stickTop.position.set(0, 2.0, -10.7);
+cockpit.add(stickTop);
+
+/* ============ 左右座椅（移後，唔擋窗） ============ */
+function makeSeat(x) {
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.4, 0.5, 12), darkMetalMat);
+  base.position.y = 0.25;
+  g.add(base);
+  const seatMesh = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.3, 1.2), seatMat);
+  seatMesh.position.y = 0.6;
+  g.add(seatMesh);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.6, 0.3), seatMat);
+  back.position.set(0, 1.4, 0.45);
+  back.rotation.x = -0.1;
+  g.add(back);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.4, 0.2), seatMat);
+  head.position.set(0, 2.2, 0.5);
+  g.add(head);
+  for (const s of [-1, 1]) {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.15, 1.0), darkMetalMat);
+    arm.position.set(s * 0.65, 1.0, 0);
+    g.add(arm);
+  }
+  const glowEdge = new THREE.Mesh(
+    new THREE.BoxGeometry(1.25, 0.05, 1.25),
+    new THREE.MeshBasicMaterial({ color: 0x6fd6ff, transparent: true, opacity: 0.6 })
+  );
+  glowEdge.position.y = 0.45;
+  g.add(glowEdge);
+  g.position.set(x, 0, -7.5);
+  return g;
+}
+cockpit.add(makeSeat(-4.5));
+cockpit.add(makeSeat(4.5));
+
+/* ============ 側邊面板（左右牆上螢幕，立體 Box） ============ */
+function makeSidePanel(x, side) {
+  const g = new THREE.Group();
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.6, 5), darkMetalMat);
+  g.add(panel);
+  for (let i = 0; i < 4; i++) {
+    const scr = new THREE.Mesh(
+      new THREE.BoxGeometry(0.05, 0.6, 1.0),
+      new THREE.MeshBasicMaterial({ color: screenColors[i % 5], transparent: true, opacity: 0.8 })
+    );
+    scr.position.set(side * 0.08, 0.4 - i * 0.5, 0);
+    g.add(scr);
+  }
+  g.position.set(x, 3.2, -4);
+  return g;
+}
+cockpit.add(makeSidePanel(-7.75, -1));
+cockpit.add(makeSidePanel(7.75, 1));
+
+/* ============ 太空人（第一人稱見到手／身體） ============ */
+const astronaut = new THREE.Group();
+scene.add(astronaut);
+const suitMat = new THREE.MeshStandardMaterial({ color: 0xe8f0ff, roughness: 0.5, metalness: 0.15 });
+const suitDark = new THREE.MeshStandardMaterial({ color: 0x2a3a5a, roughness: 0.4, metalness: 0.4 });
+const suitAccent = new THREE.MeshStandardMaterial({ color: 0x6fd6ff, roughness: 0.3, metalness: 0.6, emissive: 0x113355 });
+const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.34, 0.55, 6, 12), suitMat);
+torso.position.y = 1.15;
+astronaut.add(torso);
+const badge = new THREE.Mesh(new THREE.CircleGeometry(0.1, 16), new THREE.MeshBasicMaterial({ color: 0x6fd6ff }));
+badge.position.set(0, 1.25, -0.35);
+badge.rotation.y = Math.PI;
+astronaut.add(badge);
+const pack = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.65, 0.3), suitDark);
+pack.position.set(0, 1.2, 0.35);
+astronaut.add(pack);
+const helmetMat = new THREE.MeshPhysicalMaterial({ color: 0xcfe6ff, transparent: true, opacity: 0.4, roughness: 0.05, metalness: 0.1, transmission: 0.8 });
+const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.3, 20, 20), helmetMat);
+helmet.position.y = 1.82;
+astronaut.add(helmet);
+const visor = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 16), new THREE.MeshBasicMaterial({ color: 0x1a3a5a, transparent: true, opacity: 0.6 }));
+visor.position.y = 1.82;
+astronaut.add(visor);
+function makeArm(side) {
+  const g = new THREE.Group();
+  const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.45, 4, 8), suitMat);
+  upper.rotation.x = Math.PI / 2.4;
+  upper.position.set(side * 0.35, 1.05, -0.2);
+  g.add(upper);
+  const glove = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 12), suitDark);
+  glove.position.set(side * 0.35, 0.98, -0.5);
+  g.add(glove);
+  const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.02, 8, 16), suitAccent);
+  cuff.rotation.x = Math.PI / 2;
+  cuff.position.set(side * 0.35, 1.02, -0.38);
+  g.add(cuff);
+  return g;
+}
+astronaut.add(makeArm(1));
+astronaut.add(makeArm(-1));
+
+/* ============ 星空背景 ============ */
+function makeStars(count, radius, size, color, opacity = 0.9) {
+  const geo = new THREE.BufferGeometry();
+  const pos = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    const r = radius * (0.6 + Math.random() * 0.4);
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.acos(2 * Math.random() - 1);
+    pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+    pos[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta) * 0.7;
+    pos[i * 3 + 2] = r * Math.cos(phi);
+  }
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const mat = new THREE.PointsMaterial({ color, size, transparent: true, opacity, sizeAttenuation: true, depthWrite: false });
+  return new THREE.Points(geo, mat);
+}
+const stars1 = makeStars(4000, 8000, 2.5, 0xffffff);
+scene.add(stars1);
+const stars2 = makeStars(2000, 5000, 4, 0xaaccff);
+scene.add(stars2);
+
+/* ============ 星雲背景 ============ */
+function makeNebulaTexture() {
+  const size = 2048;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = size;
+  const ctx = cv.getContext('2d');
+  const bgGrad = ctx.createLinearGradient(0, 0, size, size);
+  bgGrad.addColorStop(0, '#040814');
+  bgGrad.addColorStop(0.5, '#081428');
+  bgGrad.addColorStop(1, '#040814');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, size, size);
+  const blobs = [
+    { x: 400, y: 500, r: 500, c: 'rgba(80, 40, 140, 0.5)' },
+    { x: 900, y: 350, r: 450, c: 'rgba(30, 80, 160, 0.45)' },
+    { x: 700, y: 900, r: 400, c: 'rgba(140, 60, 120, 0.35)' },
+    { x: 1300, y: 700, r: 380, c: 'rgba(40, 100, 180, 0.4)' },
+    { x: 1500, y: 1200, r: 350, c: 'rgba(100, 50, 150, 0.3)' },
+    { x: 200, y: 1400, r: 320, c: 'rgba(60, 120, 200, 0.3)' },
+  ];
+  for (const b of blobs) {
+    const grad = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.r);
+    grad.addColorStop(0, b.c);
+    grad.addColorStop(0.6, b.c.replace(/0\.\d+/, '0.15'));
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+  }
+  for (let i = 0; i < 1500; i++) {
+    const x = Math.random() * size, y = Math.random() * size;
+    const r = Math.random() * 2.2;
+    const a = 0.3 + Math.random() * 0.7;
+    ctx.fillStyle = `rgba(255,255,255,${a})`;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+const nebula = new THREE.Mesh(
+  new THREE.SphereGeometry(15000, 48, 48),
+  new THREE.MeshBasicMaterial({ map: makeNebulaTexture(), side: THREE.BackSide, depthWrite: false })
+);
+scene.add(nebula);
+
+/* ============ 螺旋星系 ============ */
+function makeSpiralGalaxy({ position, size = 1, rotation = 0 }) {
+  const g = new THREE.Group();
+  const texSize = 1024;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = texSize;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = 'rgba(0,0,0,0)';
+  ctx.fillRect(0, 0, texSize, texSize);
+  const cx = texSize / 2, cy = texSize / 2;
+  const arms = 2;
+  const armPoints = 3000;
+  for (let i = 0; i < armPoints; i++) {
+    const arm = i % arms;
+    const t = Math.pow(Math.random(), 0.6);
+    const angle = t * Math.PI * 4 + (arm * Math.PI) + (Math.random() - 0.5) * 0.6;
+    const r = t * texSize * 0.46;
+    const x = cx + Math.cos(angle) * r + (Math.random() - 0.5) * 30;
+    const y = cy + Math.sin(angle) * r + (Math.random() - 0.5) * 30;
+    const dist = Math.hypot(x - cx, y - cy) / (texSize * 0.5);
+    let color;
+    if (dist < 0.15) color = `rgba(255, 240, 220, ${0.9 - dist * 2})`;
+    else if (dist < 0.4) color = `rgba(255, 200, 220, ${0.7 - dist * 0.8})`;
+    else color = `rgba(180, 160, 255, ${0.5 - dist * 0.6})`;
+    ctx.fillStyle = color;
+    const rad = 1 + Math.random() * 2.5;
+    ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.fill();
+  }
+  const coreGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, texSize * 0.2);
+  coreGrad.addColorStop(0, 'rgba(255, 255, 240, 0.95)');
+  coreGrad.addColorStop(0.3, 'rgba(255, 220, 200, 0.6)');
+  coreGrad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = coreGrad;
+  ctx.fillRect(0, 0, texSize, texSize);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
+  mesh.scale.setScalar(size * 2000);
+  g.add(mesh);
+  mesh.rotation.x = -Math.PI / 3.2;
+  mesh.rotation.z = rotation;
+  g.position.copy(position);
+  scene.add(g);
+  return { group: g, mesh };
+}
+const galaxy1 = makeSpiralGalaxy({ position: new THREE.Vector3(-3000, 1200, -6000), size: 1.6, rotation: 0.3 });
+const galaxy2 = makeSpiralGalaxy({ position: new THREE.Vector3(4000, -800, -8000), size: 0.9, rotation: -0.5 });
+
+/* ============ 星雲貼片 ============ */
+function makeNebulaPatch({ position, size = 2000, color = 0xffaa66 }) {
+  const texSize = 512;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = texSize;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = 'rgba(0,0,0,0)';
+  ctx.fillRect(0, 0, texSize, texSize);
+  for (let i = 0; i < 40; i++) {
+    const x = Math.random() * texSize;
+    const y = Math.random() * texSize;
+    const r = 30 + Math.random() * 120;
+    const grad = ctx.createRadialGradient(x, y, 0, x, y, r);
+    const c = color;
+    grad.addColorStop(0, `rgba(${(c >> 16) & 255}, ${(c >> 8) & 255}, ${c & 255}, ${0.05 + Math.random() * 0.1})`);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, texSize, texSize);
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
+  mesh.position.copy(position);
+  scene.add(mesh);
+  return mesh;
+}
+makeNebulaPatch({ position: new THREE.Vector3(-1500, 800, -4000), size: 3000, color: 0xff8855 });
+makeNebulaPatch({ position: new THREE.Vector3(2000, 600, -5000), size: 2500, color: 0x6688ff });
+
+/* ============ 行星 ============ */
+const planets = [];
+function makePlanet({ radius, color, pos, ring = false, speed = 0.2, glow = 0x000000 }) {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0.05 });
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 32, 32), mat);
+  g.add(mesh);
+  if (ring) {
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0xbbaacc, transparent: true, opacity: 0.5, side: THREE.DoubleSide });
+    const ringMesh = new THREE.Mesh(new THREE.RingGeometry(radius * 1.5, radius * 2.3, 64), ringMat);
+    ringMesh.rotation.x = Math.PI / 2.6;
+    g.add(ringMesh);
+  }
+  if (glow) {
+    const glowMat = new THREE.MeshBasicMaterial({ color: glow, transparent: true, opacity: 0.3, side: THREE.BackSide, blending: THREE.AdditiveBlending });
+    const glowMesh = new THREE.Mesh(new THREE.SphereGeometry(radius * 1.1, 24, 24), glowMat);
+    g.add(glowMesh);
+  }
+  g.position.copy(pos);
+  scene.add(g);
+  planets.push({ group: g, mesh, speed, base: pos.clone() });
+  return g;
+}
+makePlanet({ radius: 180, color: 0xb0704a, pos: new THREE.Vector3(-1200, 300, -2600), ring: true, speed: 0.12, glow: 0xffaa66 });
+makePlanet({ radius: 120, color: 0x4a7ab0, pos: new THREE.Vector3(1400, -200, -2400), speed: 0.2, glow: 0x66aaff });
+makePlanet({ radius: 80, color: 0x88a070, pos: new THREE.Vector3(400, 400, -3000), speed: 0.28, glow: 0x99ffaa });
+
+/* ============ 黑洞 + 物質流 ============ */
+const blackHoleGroup = new THREE.Group();
+blackHoleGroup.position.set(2200, -350, -4200);
+scene.add(blackHoleGroup);
+
+const bhCore = new THREE.Mesh(
+  new THREE.SphereGeometry(100, 32, 32),
+  new THREE.MeshBasicMaterial({ color: 0x000000 })
+);
+blackHoleGroup.add(bhCore);
+
+const diskMat1 = new THREE.MeshBasicMaterial({ color: 0xff6622, transparent: true, opacity: 0.8, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+const disk1 = new THREE.Mesh(new THREE.RingGeometry(120, 320, 80), diskMat1);
+disk1.rotation.x = Math.PI / 2.4;
+blackHoleGroup.add(disk1);
+
+const diskMat2 = new THREE.MeshBasicMaterial({ color: 0xffcc66, transparent: true, opacity: 0.6, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+const disk2 = new THREE.Mesh(new THREE.RingGeometry(110, 260, 80), diskMat2);
+disk2.rotation.x = Math.PI / 2.4;
+blackHoleGroup.add(disk2);
+
+const haloMat = new THREE.MeshBasicMaterial({ color: 0xffeedd, transparent: true, opacity: 0.5, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+const halo = new THREE.Mesh(new THREE.TorusGeometry(200, 8, 16, 100), haloMat);
+halo.rotation.x = Math.PI / 2.2;
+blackHoleGroup.add(halo);
+
+const bhGlowMat = new THREE.MeshBasicMaterial({ color: 0xff8844, transparent: true, opacity: 0.25, side: THREE.BackSide, blending: THREE.AdditiveBlending });
+const bhGlow = new THREE.Mesh(new THREE.SphereGeometry(160, 24, 24), bhGlowMat);
+blackHoleGroup.add(bhGlow);
+
+const streamCount = 1200;
+const streamGeo = new THREE.BufferGeometry();
+const streamPos = new Float32Array(streamCount * 3);
+const streamData = [];
+const streamStart = new THREE.Vector3(600, 400, 0);
+for (let i = 0; i < streamCount; i++) {
+  const t = Math.random();
+  streamData.push({ t, speed: 0.0015 + Math.random() * 0.003, offset: Math.random() * Math.PI * 2 });
+  const p = streamStart.clone().lerp(new THREE.Vector3(0, 0, 0), t);
+  p.x += Math.sin(t * Math.PI * 2) * 100 * (1 - t);
+  p.y += Math.cos(t * Math.PI * 2) * 80 * (1 - t);
+  streamPos[i * 3] = p.x;
+  streamPos[i * 3 + 1] = p.y;
+  streamPos[i * 3 + 2] = p.z;
+}
+streamGeo.setAttribute('position', new THREE.BufferAttribute(streamPos, 3));
+const streamMat = new THREE.PointsMaterial({ color: 0xffcc66, size: 6, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+const stream = new THREE.Points(streamGeo, streamMat);
+blackHoleGroup.add(stream);
+
+const blueStar = new THREE.Mesh(
+  new THREE.SphereGeometry(70, 32, 32),
+  new THREE.MeshBasicMaterial({ color: 0x88ddff })
+);
+blueStar.position.copy(streamStart);
+blackHoleGroup.add(blueStar);
+const starGlow = new THREE.Mesh(
+  new THREE.SphereGeometry(110, 24, 24),
+  new THREE.MeshBasicMaterial({ color: 0x88ddff, transparent: true, opacity: 0.3, side: THREE.BackSide, blending: THREE.AdditiveBlending })
+);
+blueStar.add(starGlow);
+
+/* ============ 攝影機控制 ============ */
+const controls = {
+  yaw: 0, pitch: 0,
+  targetYaw: 0, targetPitch: 0,
+  sensitivity: 0.0022,
+  dragging: false,
+  lastX: 0, lastY: 0,
+  keys: {},
+  position: new THREE.Vector3(0, 1.6, 0),
+};
+const eyeHeight = 1.6;
+
+canvas.addEventListener('pointerdown', (e) => {
+  controls.dragging = true;
+  controls.lastX = e.clientX; controls.lastY = e.clientY;
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointerup', () => { controls.dragging = false; });
+canvas.addEventListener('pointermove', (e) => {
+  if (!controls.dragging) return;
+  const dx = e.clientX - controls.lastX;
+  const dy = e.clientY - controls.lastY;
+  controls.lastX = e.clientX; controls.lastY = e.clientY;
+  controls.targetYaw -= dx * controls.sensitivity;
+  controls.targetPitch -= dy * controls.sensitivity;
+  controls.targetPitch = Math.max(-Math.PI / 3, Math.min(Math.PI / 3, controls.targetPitch));
+});
+canvas.addEventListener('touchmove', (e) => {
+  if (e.touches.length === 1) {
+    const t = e.touches[0];
+    if (controls._lastTouch) {
+      const dx = t.clientX - controls._lastTouch.x;
+      const dy = t.clientY - controls._lastTouch.y;
+      controls.targetYaw -= dx * controls.sensitivity;
+      controls.targetPitch -= dy * controls.sensitivity;
+      controls.targetPitch = Math.max(-Math.PI / 3, Math.min(Math.PI / 3, controls.targetPitch));
+    }
+    controls._lastTouch = { x: t.clientX, y: t.clientY };
+  }
+}, { passive: true });
+canvas.addEventListener('touchend', () => { controls._lastTouch = null; });
+
+addEventListener('keydown', (e) => { controls.keys[e.code] = true; });
+addEventListener('keyup', (e) => { controls.keys[e.code] = false; });
+
+/* ============ HUD ============ */
+const coordEl = document.getElementById('coord');
+const yawEl = document.getElementById('yaw');
+const toastEl = document.getElementById('toast');
+let toastTimer = null;
+function toast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+}
+
+/* ============ 動畫循環 ============ */
+const clock = new THREE.Clock();
+const speed = 6;
+const bounds = { xMin: -7.0, xMax: 7.0, zMin: -12.5, zMax: 6.0 };
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.elapsedTime;
+
+  controls.yaw += (controls.targetYaw - controls.yaw) * 0.15;
+  controls.pitch += (controls.targetPitch - controls.pitch) * 0.15;
+
+  const forward = new THREE.Vector3(-Math.sin(controls.yaw), 0, -Math.cos(controls.yaw));
+  const right = new THREE.Vector3(Math.cos(controls.yaw), 0, -Math.sin(controls.yaw));
+  const move = new THREE.Vector3();
+  if (controls.keys['KeyW'] || controls.keys['ArrowUp']) move.add(forward);
+  if (controls.keys['KeyS'] || controls.keys['ArrowDown']) move.sub(forward);
+  if (controls.keys['KeyD'] || controls.keys['ArrowRight']) move.add(right);
+  if (controls.keys['KeyA'] || controls.keys['ArrowLeft']) move.sub(right);
+  if (move.lengthSq() > 0) {
+    move.normalize().multiplyScalar(speed * dt);
+    controls.position.x += move.x;
+    controls.position.z += move.z;
+    controls.position.x = Math.max(bounds.xMin, Math.min(bounds.xMax, controls.position.x));
+    controls.position.z = Math.max(bounds.zMin, Math.min(bounds.zMax, controls.position.z));
+  }
+  controls.position.y = eyeHeight;
+
+  camera.position.copy(controls.position);
+  camera.rotation.order = 'YXZ';
+  camera.rotation.y = controls.yaw;
+  camera.rotation.x = controls.pitch;
+
+  astronaut.position.set(controls.position.x, 0, controls.position.z);
+  astronaut.rotation.y = controls.yaw;
+
+  stars1.rotation.y += dt * 0.0015;
+  stars2.rotation.y -= dt * 0.001;
+  nebula.rotation.y += dt * 0.0003;
+
+  for (const p of planets) {
+    p.mesh.rotation.y += dt * 0.3;
+    p.group.position.x = p.base.x + Math.sin(t * p.speed) * 40;
+    p.group.position.y = p.base.y + Math.cos(t * p.speed * 0.8) * 30;
+  }
+
+  galaxy1.mesh.rotation.z += dt * 0.02;
+  galaxy2.mesh.rotation.z -= dt * 0.015;
+
+  disk1.rotation.z += dt * 0.5;
+  disk2.rotation.z -= dt * 0.7;
+  halo.rotation.z += dt * 0.3;
+
+  const pull = (t * 0.06) % 1;
+  blueStar.position.copy(streamStart).multiplyScalar(1 - pull);
+  blueStar.position.y += Math.sin(t * 2) * 20;
+  blueStar.scale.setScalar(1 - pull * 0.7);
+  starGlow.scale.setScalar(1 + Math.sin(t * 5) * 0.15);
+
+  const pos = stream.geometry.attributes.position.array;
+  for (let i = 0; i < streamCount; i++) {
+    const d = streamData[i];
+    d.t += d.speed;
+    if (d.t > 1) d.t = 0;
+    const tt = d.t;
+    pos[i * 3] = streamStart.x * (1 - tt) + Math.sin(tt * Math.PI * 2 + d.offset) * 100 * (1 - tt);
+    pos[i * 3 + 1] = streamStart.y * (1 - tt) + Math.cos(tt * Math.PI * 2 + d.offset) * 80 * (1 - tt);
+    pos[i * 3 + 2] = Math.sin(tt * Math.PI * 3 + d.offset) * 60 * (1 - tt);
+  }
+  stream.geometry.attributes.position.needsUpdate = true;
+
+  coordEl.textContent = `${controls.position.x.toFixed(0)}, ${controls.position.z.toFixed(0)}`;
+  yawEl.textContent = `${(controls.yaw * 180 / Math.PI).toFixed(0)}°`;
+
+  composer.render();
+}
+animate();
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  composer.setSize(innerWidth, innerHeight);
+});
+
+setTimeout(() => {
+  document.getElementById('loading').classList.add('hide');
+  document.getElementById('fade').classList.add('off');
+  toast('歡迎登上星際飛船 · WASD 移動，拖曳轉視角');
+}, 800);
+</script>
+</body>
+</html>
